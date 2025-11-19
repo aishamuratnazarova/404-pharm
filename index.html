@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>404 - Страница не найдена</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #ffffff;
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            color: #000;
+            touch-action: none;
+        }
+
+        /* ЦЕНТРАЛЬНЫЙ БЛОК */
+        #hero-content {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        h1 {
+            font-size: 120px;
+            margin: 0;
+            line-height: 1;
+            font-weight: 900;
+            color: #000;
+            letter-spacing: -5px;
+        }
+
+        h2 {
+            font-size: 24px;
+            margin: 10px 0 30px;
+            font-weight: 400;
+            color: #555;
+        }
+
+        .primary-btn {
+            pointer-events: auto; 
+            display: inline-block;
+            background-color: #17AFA8;
+            color: #fff;
+            text-decoration: none;
+            padding: 18px 45px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            box-shadow: 0 10px 30px rgba(23, 175, 168, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 15px 40px rgba(23, 175, 168, 0.5);
+            background-color: #13948e;
+        }
+
+        /* ИНТЕРФЕЙС */
+        #ui-layer {
+            position: absolute;
+            top: 30px;
+            right: 40px;
+            z-index: 15;
+            text-align: right;
+        }
+
+        .score-label {
+            font-size: 12px;
+            color: #aaa;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: bold;
+        }
+
+        #score {
+            font-size: 32px;
+            font-weight: 800;
+            color: #000;
+        }
+        
+        #target {
+            font-size: 18px;
+            color: #ccc;
+        }
+
+        .hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: #bbb;
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* МОДАЛКА */
+        #win-modal {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            z-index: 50;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            animation: fadeIn 0.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        #win-modal h2 {
+            font-size: 40px;
+            color: #17AFA8;
+            margin-bottom: 10px;
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 5;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hero-content">
+        <h1>404</h1>
+        <h2>Упс, такой страницы нет</h2>
+        <a href="/" class="primary-btn">Перейти к покупкам</a>
+    </div>
+
+    <div id="ui-layer">
+        <div class="score-label">ИГРА: СОБЕРИ ЗАКАЗ</div>
+        <div>
+            <span id="score">0</span> <span id="target">/ 15</span>
+        </div>
+    </div>
+    
+    <div class="hint">Двигайте корзину, чтобы поймать лекарства</div>
+
+    <div id="win-modal">
+        <h2>Заказ собран!</h2>
+        <p style="color:#555; font-size: 18px; margin-bottom: 30px;">Вы собрали полную корзину здоровья.</p>
+        <a href="/" class="primary-btn">В каталог товаров</a>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const winModal = document.getElementById('win-modal');
+
+        const WIN_SCORE = 15;
+        const BRAND_TEAL = '#17AFA8';
+        const BRAND_DARK = '#222222'; 
+        
+        let score = 0;
+        let gameRunning = true;
+        let items = []; 
+        
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // --- КЛАСС ТЕЛЕЖКИ ---
+        class Cart {
+            constructor() {
+                this.width = 120;
+                this.height = 70;
+                this.x = canvas.width / 2;
+                this.y = canvas.height - 120;
+            }
+
+            update(mouseX) {
+                this.x = mouseX;
+                if (this.x < this.width / 2) this.x = this.width / 2;
+                if (this.x > canvas.width - this.width / 2) this.x = canvas.width - this.width / 2;
+            }
+
+            draw() {
+                const halfW = this.width / 2;
+                const bottomY = this.y + this.height;
+
+                // 1. Наполнение (жидкость/товары)
+                if (score > 0) {
+                    const fillHeight = (score / WIN_SCORE) * this.height;
+                    ctx.fillStyle = BRAND_TEAL;
+                    ctx.globalAlpha = 0.5; 
+                    ctx.beginPath();
+                    ctx.moveTo(this.x - halfW + 5, bottomY);
+                    ctx.lineTo(this.x + halfW - 5, bottomY);
+                    ctx.lineTo(this.x + halfW + (10 * (fillHeight/this.height)), bottomY - fillHeight);
+                    ctx.lineTo(this.x - halfW - (10 * (fillHeight/this.height)), bottomY - fillHeight);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.globalAlpha = 1.0;
+                }
+
+                // 2. Корзина (сетка)
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = BRAND_DARK;
+                ctx.lineJoin = 'round';
+
+                ctx.beginPath();
+                ctx.moveTo(this.x - halfW, this.y); 
+                ctx.lineTo(this.x + halfW, this.y); 
+                ctx.lineTo(this.x + halfW - 15, bottomY); 
+                ctx.lineTo(this.x - halfW + 15, bottomY); 
+                ctx.closePath();
+                ctx.stroke();
+                
+                // Детали сетки
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(this.x - halfW + 5, this.y + 20); ctx.lineTo(this.x + halfW - 5, this.y + 20);
+                ctx.moveTo(this.x - halfW + 10, this.y + 45); ctx.lineTo(this.x + halfW - 10, this.y + 45);
+                ctx.moveTo(this.x, this.y); ctx.lineTo(this.x, bottomY);
+                ctx.stroke();
+
+                // 3. Ручка и колеса
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(this.x + halfW, this.y);
+                ctx.lineTo(this.x + halfW + 12, this.y - 25);
+                ctx.moveTo(this.x + halfW + 8, this.y - 25);
+                ctx.lineTo(this.x + halfW + 16, this.y - 25); // Рукоятка
+                ctx.stroke();
+
+                ctx.fillStyle = BRAND_DARK;
+                ctx.beginPath();
+                ctx.arc(this.x - halfW + 25, bottomY + 8, 7, 0, Math.PI * 2);
+                ctx.arc(this.x + halfW - 25, bottomY + 8, 7, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // --- КЛАСС ЛЕКАРСТВА (УЛУЧШЕННЫЙ ДИЗАЙН) ---
+        class Item {
+            constructor() {
+                this.x = Math.random() * (canvas.width - 60) + 30;
+                this.y = -60;
+                this.speed = Math.random() * 3 + 2;
+                // 0: Баночка, 1: Капсула, 2: Таблетка, 3: Коробочка
+                this.type = Math.floor(Math.random() * 4); 
+                this.angle = Math.random() * 6.28; // Для вращения
+                this.spinSpeed = (Math.random() - 0.5) * 0.05;
+                
+                // Основной цвет (Теал, Темный или Оранжевый для акцента)
+                const colors = [BRAND_TEAL, BRAND_DARK, '#FFB74D']; 
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+            }
+
+            update() {
+                this.y += this.speed;
+                this.angle += this.spinSpeed;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // Тень для объема
+                ctx.shadowColor = "rgba(0,0,0,0.1)";
+                ctx.shadowBlur = 10;
+
+                if (this.type === 0) { 
+                    // === БАНОЧКА (BOTTLE) ===
+                    const w = 24, h = 34;
+                    
+                    // Тело
+                    let grad = ctx.createLinearGradient(-w/2, 0, w/2, 0);
+                    grad.addColorStop(0, this.color);
+                    grad.addColorStop(0.5, lightenColor(this.color, 20)); // Светлее в центре
+                    grad.addColorStop(1, this.color);
+                    
+                    ctx.fillStyle = grad;
+                    roundRect(ctx, -w/2, -h/2 + 5, w, h-5, 3);
+                    ctx.fill();
+
+                    // Этикетка (Белая)
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(-w/2 + 2, -h/2 + 12, w - 4, 14);
+                    // Полоски текста на этикетке
+                    ctx.fillStyle = '#ddd';
+                    ctx.fillRect(-w/2 + 5, -h/2 + 15, 10, 2);
+                    ctx.fillRect(-w/2 + 5, -h/2 + 20, 8, 2);
+
+                    // Крышка (Ребристая)
+                    ctx.fillStyle = '#eee';
+                    ctx.fillRect(-w/2 + 2, -h/2, w - 4, 6);
+                    ctx.strokeStyle = '#ccc';
+                    ctx.lineWidth = 1;
+                    for(let i=1; i<4; i++) {
+                        ctx.beginPath();
+                        ctx.moveTo(-w/2 + 4 + i*4, -h/2);
+                        ctx.lineTo(-w/2 + 4 + i*4, -h/2 + 6);
+                        ctx.stroke();
+                    }
+
+                } else if (this.type === 1) { 
+                    // === КАПСУЛА (CAPSULE) ===
+                    const w = 12, h = 30;
+                    
+                    // Половина 1 (Цветная)
+                    ctx.beginPath();
+                    ctx.fillStyle = this.color;
+                    ctx.arc(0, -h/4, w, Math.PI, 0); // Верхняя дуга
+                    ctx.rect(-w, -h/4, w*2, h/4);
+                    ctx.fill();
+
+                    // Половина 2 (Белая)
+                    ctx.beginPath();
+                    ctx.fillStyle = '#f9f9f9';
+                    ctx.arc(0, h/4, w, 0, Math.PI); // Нижняя дуга
+                    ctx.rect(-w, 0, w*2, h/4);
+                    ctx.fill();
+
+                    // Блик (Стекло/Пластик)
+                    ctx.beginPath();
+                    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+                    ctx.ellipse(-4, -5, 3, 8, 0, 0, Math.PI*2);
+                    ctx.fill();
+
+                } else if (this.type === 2) { 
+                    // === ТАБЛЕТКА (TABLET) ===
+                    const r = 14;
+                    
+                    // Градиент для 3D эффекта
+                    let grad = ctx.createRadialGradient(-5, -5, 2, 0, 0, r);
+                    grad.addColorStop(0, lightenColor(this.color, 40));
+                    grad.addColorStop(1, this.color);
+                    
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, r, 0, Math.PI*2);
+                    ctx.fill();
+
+                    // Риска (вдавленная полоска)
+                    ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-8, 0); ctx.lineTo(8, 0);
+                    ctx.stroke();
+                    
+                    ctx.strokeStyle = 'rgba(255,255,255,0.3)'; // Блик на краю риски
+                    ctx.beginPath();
+                    ctx.moveTo(-8, 1); ctx.lineTo(8, 1);
+                    ctx.stroke();
+
+                } else { 
+                    // === КОРОБОЧКА (BOX) ===
+                    const s = 26;
+                    
+                    // Передняя грань
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(-s/2, -s/2, s, s);
+                    
+                    // Боковая грань (темнее)
+                    ctx.fillStyle = darkenColor(this.color, 20);
+                    ctx.beginPath();
+                    ctx.moveTo(s/2, -s/2);
+                    ctx.lineTo(s/2 + 8, -s/2 - 8);
+                    ctx.lineTo(s/2 + 8, s/2 - 8);
+                    ctx.lineTo(s/2, s/2);
+                    ctx.fill();
+                    
+                    // Верхняя грань (светлее)
+                    ctx.fillStyle = lightenColor(this.color, 20);
+                    ctx.beginPath();
+                    ctx.moveTo(-s/2, -s/2);
+                    ctx.lineTo(s/2, -s/2);
+                    ctx.lineTo(s/2 + 8, -s/2 - 8);
+                    ctx.lineTo(-s/2 + 8, -s/2 - 8);
+                    ctx.fill();
+
+                    // Белый крестик или лого
+                    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+                    ctx.fillRect(-2, -8, 4, 16);
+                    ctx.fillRect(-8, -2, 16, 4);
+                }
+
+                ctx.shadowBlur = 0; // Сброс теней
+                ctx.restore();
+            }
+        }
+
+        // Вспомогательные функции для рисования и цветов
+        function roundRect(ctx, x, y, width, height, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
+
+        // Функция осветления цвета (для градиентов)
+        function lightenColor(col, amt) {
+            let usePound = false;
+            if (col[0] == "#") { col = col.slice(1); usePound = true; }
+            let num = parseInt(col,16);
+            let r = (num >> 16) + amt;
+            let b = ((num >> 8) & 0x00FF) + amt;
+            let g = (num & 0x0000FF) + amt;
+            if (r > 255) r = 255; else if (r < 0) r = 0;
+            if (b > 255) b = 255; else if (b < 0) b = 0;
+            if (g > 255) g = 255; else if (g < 0) g = 0;
+            return (usePound?"#":"") + (g | (b << 8) | (r << 16)).toString(16);
+        }
+        
+        function darkenColor(col, amt) {
+            return lightenColor(col, -amt);
+        }
+
+        const cart = new Cart();
+        let mouseX = canvas.width / 2;
+
+        window.addEventListener('mousemove', (e) => { mouseX = e.clientX; });
+        window.addEventListener('touchmove', (e) => { mouseX = e.touches[0].clientX; }, {passive: true});
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            cart.y = canvas.height - 120;
+        });
+
+        function spawnItems() {
+            if (!gameRunning) return;
+            if (Math.random() < 0.025) items.push(new Item());
+            requestAnimationFrame(spawnItems);
+        }
+
+        function animate() {
+            if (!gameRunning) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < items.length; i++) {
+                items[i].update();
+                items[i].draw();
+
+                // Логика ловли
+                if (
+                    items[i].y > cart.y - 20 && // Чуть выше края корзины
+                    items[i].y < cart.y + 40 && 
+                    items[i].x > cart.x - cart.width/2 &&
+                    items[i].x < cart.x + cart.width/2
+                ) {
+                    items.splice(i, 1);
+                    i--;
+                    score++;
+                    scoreEl.innerText = score;
+                    if (score >= WIN_SCORE) gameWin();
+                    continue;
+                }
+                if (items[i].y > canvas.height) {
+                    items.splice(i, 1);
+                    i--;
+                }
+            }
+            cart.update(mouseX);
+            cart.draw();
+            requestAnimationFrame(animate);
+        }
+
+        function gameWin() {
+            gameRunning = false;
+            winModal.style.display = 'flex';
+        }
+
+        animate();
+        spawnItems();
+
+    </script>
+</body>
+</html>
