@@ -1,0 +1,61 @@
+```
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/
+build/
+coverage/
+.nyc_output/
+
+# Environment
+.env
+.env.local
+.env.*
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+
+# Package lock
+package-lock.json
+
+# Coverage
+coverage/
+htmlcov/
+.coverage
+
+# Babel
+.cache/
+
+# Jest
+.jest/
+
+# JSDOM
+jsdom/
+
+# Test results
+**/__tests__/
+**/*.test.js
+**/*.spec.js
+
+# Browser testing
+.jest/
+jest/
+
+# Node modules in nested directories
+**/node_modules/
+
+# Lock files
+.yarn/
+pnp.yaml
+```
